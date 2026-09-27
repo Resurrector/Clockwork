@@ -630,7 +630,7 @@ body {
 .mode-toggle {
   display: inline-flex;
   align-items: center;
-  width: min(180px, 54%);
+  width: clamp(150px, 24vw, 180px);
   gap: 4px;
   padding: 4px;
   border-radius: 10px;
@@ -639,6 +639,7 @@ body {
 }
 
 .mode-toggle-btn {
+  width: 60%;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -1600,7 +1601,7 @@ body {
 }
 
 .task-selector-trigger {
-  width: min(180px, 80%);
+  width: clamp(150px, 24vw, 180px);
   display: flex;
   align-items: center;
   justify-content: flex-end;

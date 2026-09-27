@@ -73,7 +73,7 @@ const goalPeriod = (goal: TaskGoal, now: Date) => {
 
 function App() {
   const appWindow = getCurrentWindow();
-  useEffect(() => {
+  /*useEffect(() => {
     console.log("WINDOW LABEL:", appWindow.label);
 
     appWindow
@@ -83,63 +83,68 @@ function App() {
     appWindow
       .isResizable()
       .then((resizable) => console.log("IS RESIZABLE:", resizable));
-  }, []);
+  }, []);*/
 
   const minimizeWindow = () => appWindow.minimize();
   const maximizeWindow = () => appWindow.toggleMaximize();
   const closeWindow = () => appWindow.close();
 
-  useEffect(() => {
-    let unlistenResize: (() => void) | undefined;
-    let unlistenMove: (() => void) | undefined;
+  useEffect(
+    () => {
+      let unlistenResize: (() => void) | undefined;
+      let unlistenMove: (() => void) | undefined;
 
-    const restoreWindowState = async () => {
-      const stored = localStorage.getItem(WINDOW_STATE_KEY);
-      if (stored) {
-        try {
-          const state = JSON.parse(stored) as {
-            size?: { width: number; height: number };
-            position?: { x: number; y: number };
-          };
-          if (state.size) {
-            await appWindow.setSize(
-              new PhysicalSize(
-                Math.max(MIN_WINDOW_WIDTH, state.size.width),
-                Math.max(MIN_WINDOW_HEIGHT, state.size.height),
-              ),
-            );
+      const restoreWindowState = async () => {
+        const stored = localStorage.getItem(WINDOW_STATE_KEY);
+        if (stored) {
+          try {
+            const state = JSON.parse(stored) as {
+              size?: { width: number; height: number };
+              position?: { x: number; y: number };
+            };
+            if (state.size) {
+              await appWindow.setSize(
+                new PhysicalSize(
+                  Math.max(MIN_WINDOW_WIDTH, state.size.width),
+                  Math.max(MIN_WINDOW_HEIGHT, state.size.height),
+                ),
+              );
+            }
+            if (state.position) {
+              await appWindow.setPosition(
+                new PhysicalPosition(state.position.x, state.position.y),
+              );
+            }
+          } catch {
+            localStorage.removeItem(WINDOW_STATE_KEY);
           }
-          if (state.position) {
-            await appWindow.setPosition(
-              new PhysicalPosition(state.position.x, state.position.y),
-            );
-          }
-        } catch {
-          localStorage.removeItem(WINDOW_STATE_KEY);
         }
-      }
 
-      const saveWindowState = async () => {
-        const size = await appWindow.innerSize();
-        const position = await appWindow.outerPosition();
-        localStorage.setItem(
-          WINDOW_STATE_KEY,
-          JSON.stringify({ size, position }),
-        );
+        const saveWindowState = async () => {
+          const size = await appWindow.innerSize();
+          const position = await appWindow.outerPosition();
+          localStorage.setItem(
+            WINDOW_STATE_KEY,
+            JSON.stringify({ size, position }),
+          );
+        };
+
+        unlistenResize = await appWindow.onResized(saveWindowState);
+        unlistenMove = await appWindow.onMoved(saveWindowState);
       };
 
-      unlistenResize = await appWindow.onResized(saveWindowState);
-      unlistenMove = await appWindow.onMoved(saveWindowState);
-    };
-
-    void restoreWindowState().catch((error) => {
-      console.error("Unable to restore window state.", error);
-    });
-    return () => {
-      unlistenResize?.();
-      unlistenMove?.();
-    };
-  }, [appWindow]);
+      void restoreWindowState().catch((error) => {
+        console.error("Unable to restore window state.", error);
+      });
+      return () => {
+        unlistenResize?.();
+        unlistenMove?.();
+      };
+    },
+    [
+      /*appWindow*/
+    ],
+  );
 
   const {
     mode,
