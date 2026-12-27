@@ -23,7 +23,7 @@ export type TaskGoal = {
 
 export type AppView = "timer" | "tasks" | "history";
 
-export type TimerMode = "countdown" | "counter";
+export type TimerMode = "countdown" | "no-target" | "counter";
 
 export type SessionRecord = {
   id: string;
@@ -32,6 +32,8 @@ export type SessionRecord = {
   durationMs: number;
   /** Goal duration selected when the session was started. */
   goalMs?: number;
+  /** Text label used when a session has no time goal. */
+  goalLabel?: string;
   /** Wall-clock duration from session start through session end. */
   totalMs?: number;
   mode: TimerMode;

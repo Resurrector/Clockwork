@@ -16,7 +16,10 @@ function isSession(value: unknown): value is SessionRecord {
       (typeof entry.goalMs === "number" && Number.isFinite(entry.goalMs) && entry.goalMs >= 0)) &&
     (entry.totalMs === undefined ||
       (typeof entry.totalMs === "number" && Number.isFinite(entry.totalMs) && entry.totalMs >= 0)) &&
-    (entry.mode === "countdown" || entry.mode === "counter") &&
+    (entry.mode === "countdown" ||
+      entry.mode === "no-target" ||
+      entry.mode === "counter") &&
+    (entry.goalLabel === undefined || typeof entry.goalLabel === "string") &&
     typeof entry.completedAt === "string" &&
     (entry.activeMs === undefined ||
       (typeof entry.activeMs === "number" && Number.isFinite(entry.activeMs) && entry.activeMs >= 0)) &&
@@ -44,7 +47,9 @@ export function normalizeSession(entry: SessionRecord): SessionRecord {
   const focusedMs = Math.max(0, activeMs - compensatedMs);
   return {
     ...entry,
-    goalMs: Math.max(0, entry.goalMs ?? entry.durationMs),
+    ...(entry.mode === "no-target"
+      ? { goalMs: undefined, goalLabel: "free session" }
+      : { goalMs: Math.max(0, entry.goalMs ?? entry.durationMs) }),
     durationMs: totalMs,
     totalMs,
     activeMs,
@@ -91,7 +96,7 @@ export function createSession(
   durationMs: number,
   mode: TimerMode,
   metrics: Partial<
-    Pick<SessionRecord, "id" | "activeMs" | "focusedMs" | "distractedMs" | "compensatedMs" | "totalMs" | "startedAt" | "endedAt" | "goalMs" | "isLive">
+    Pick<SessionRecord, "id" | "activeMs" | "focusedMs" | "distractedMs" | "compensatedMs" | "totalMs" | "startedAt" | "endedAt" | "goalMs" | "goalLabel" | "isLive">
   > = {},
 ): SessionRecord {
   return normalizeSession({

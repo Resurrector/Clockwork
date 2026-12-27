@@ -558,9 +558,8 @@ export function TaskView({
   );
 
   return (
-    <section className="glass-card tasks-view">
+    <section className="glass-card tasks-view" aria-label="Task manager">
       <div className="tasks-header">
-        <h2>Tasks</h2>
         <button type="button" className="task-add-trigger" onClick={beginAdd}>
           + Add Task
         </button>
@@ -577,17 +576,17 @@ export function TaskView({
         <input
           id="task-search"
           type="text"
-          placeholder="Search tasks..."
+          placeholder="Filter tasks"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
       {(adding || visibleTasks.length > 0) && (
         <div className="task-group">
-          <span className="task-group-label">
-            {showArchived ? "Archived" : "Tasks"}
-          </span>
-          <ul className="task-list">
+          <ul
+            className="task-list"
+            aria-label={showArchived ? "Archived tasks" : "Tasks"}
+          >
             {adding && (
               <li className="task-list-row">
                 <form className="task-item task-edit-form" onSubmit={saveName}>
@@ -616,7 +615,13 @@ export function TaskView({
         </div>
       )}
       {visibleTasks.length === 0 && !adding && (
-        <div className="task-empty">No tasks match your search.</div>
+        <div className="task-empty">
+          {query.trim()
+            ? "No tasks match your search."
+            : showArchived
+              ? "No archived tasks."
+              : "No tasks yet. Add one to start a focus session."}
+        </div>
       )}
       {panel && (
         <div

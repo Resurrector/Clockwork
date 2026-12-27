@@ -5,12 +5,14 @@ interface TaskSelectorProps {
   tasks: Task[];
   selectedTaskId: string;
   onSelectTask: (taskId: string) => void;
+  className?: string;
 }
 
 export function TaskSelector({
   tasks,
   selectedTaskId,
   onSelectTask,
+  className,
 }: TaskSelectorProps) {
   const visibleTasks = tasks.filter((task) => !task.archived);
   const sortedTasks = visibleTasks;
@@ -30,7 +32,7 @@ export function TaskSelector({
   }, [isOpen]);
 
   return (
-    <div className="task-selector meta-row">
+    <div className={["task-selector meta-row", className].filter(Boolean).join(" ")}>
       <span className="meta-label">Current task</span>
       <div className="task-selector-control" ref={selectorRef}>
         <button

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 const ROW_HEIGHT = 40;
 const VALUES = 60;
@@ -32,10 +32,7 @@ function WheelColumn({ label, index, onChange, values = VALUES }: WheelColumnPro
     downRow: number;
   } | null>(null);
 
-  const [dir, setDir] = useState(1);
-
   const change = (delta: number) => {
-    setDir(delta);
     onChange(wrap(index + delta, values));
   };
 
@@ -129,28 +126,13 @@ function WheelColumn({ label, index, onChange, values = VALUES }: WheelColumnPro
         onKeyDown={handleKeyDown}
       >
         <div className="wheel-cell">
-          <span
-            key={`p${prev}`}
-            className={dir > 0 ? "wheel-value from-below" : "wheel-value from-above"}
-          >
-            {format(prev)}
-          </span>
+          <span>{format(prev)}</span>
         </div>
         <div className="wheel-cell selected">
-          <span
-            key={`s${index}`}
-            className={dir > 0 ? "wheel-value from-below" : "wheel-value from-above"}
-          >
-            {format(index)}
-          </span>
+          <span>{format(index)}</span>
         </div>
         <div className="wheel-cell">
-          <span
-            key={`n${next}`}
-            className={dir > 0 ? "wheel-value from-below" : "wheel-value from-above"}
-          >
-            {format(next)}
-          </span>
+          <span>{format(next)}</span>
         </div>
       </div>
     </div>

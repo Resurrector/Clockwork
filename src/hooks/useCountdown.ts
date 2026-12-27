@@ -41,7 +41,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
 
       setModeState(nextMode);
 
-      if (nextMode === "counter") {
+      if (nextMode !== "countdown") {
         startedAtRef.current = null;
         activeStartedAtRef.current = null;
         if (statusRef.current !== "paused") {
@@ -53,7 +53,10 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
           activeElapsedRef.current = 0;
           setActiveElapsedMs(0);
         }
-        if (durationRef.current <= 0) {
+        if (nextMode === "no-target") {
+          durationRef.current = 0;
+          setDurationMs(0);
+        } else if (durationRef.current <= 0) {
           durationRef.current = initialDurationMs;
           setDurationMs(initialDurationMs);
         }
@@ -89,7 +92,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
     }
     setEndedAtMs(null);
     activeStartedAtRef.current = Date.now() - activeElapsedRef.current;
-    if (modeRef.current === "counter") {
+    if (modeRef.current !== "countdown") {
       const base = Math.min(ms ?? elapsedRef.current, MAX_DURATION_MS);
       startedAtRef.current = Date.now() - base;
       elapsedRef.current = base;
@@ -108,12 +111,12 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
   }, []);
 
   const pause = useCallback(() => {
-    if (modeRef.current === "counter") {
+    if (modeRef.current !== "countdown") {
       if (statusRef.current !== "running" || startedAtRef.current === null) return;
-      const elapsed = Math.min(
-        Date.now() - startedAtRef.current,
-        durationRef.current,
-      );
+      const elapsed =
+        modeRef.current === "no-target"
+          ? Date.now() - startedAtRef.current
+          : Math.min(Date.now() - startedAtRef.current, durationRef.current);
       elapsedRef.current = elapsed;
       setElapsedMs(elapsed);
       startedAtRef.current = null;
@@ -142,7 +145,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
   }, []);
 
   const resume = useCallback(() => {
-    if (modeRef.current === "counter") {
+    if (modeRef.current !== "countdown") {
       if (statusRef.current !== "paused") return;
       startedAtRef.current = Date.now() - elapsedRef.current;
       activeStartedAtRef.current = Date.now() - activeElapsedRef.current;
@@ -166,7 +169,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
     setStartedAtMs(null);
     setEndedAtMs(null);
 
-    if (modeRef.current === "counter") {
+    if (modeRef.current !== "countdown") {
       elapsedRef.current = 0;
       setElapsedMs(0);
       setStatus("idle");
@@ -189,7 +192,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
         startedAtRef.current = Date.now() - nextElapsed;
       }
 
-      if (nextElapsed >= durationRef.current) {
+      if (modeRef.current === "counter" && nextElapsed >= durationRef.current) {
         if (activeStartedAtRef.current !== null) {
           const activeElapsed = Date.now() - activeStartedAtRef.current;
           activeElapsedRef.current = activeElapsed;
@@ -254,7 +257,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
     durationRef.current = nextDuration;
     setDurationMs(nextDuration);
 
-    if (modeRef.current === "counter") {
+    if (modeRef.current !== "countdown") {
       if (elapsedRef.current >= nextDuration) {
         elapsedRef.current = nextDuration;
         setElapsedMs(nextDuration);
@@ -291,6 +294,14 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
     }
   }, []);
 
+  const getCurrentActiveElapsedMs = useCallback(
+    () =>
+      activeStartedAtRef.current === null
+        ? activeElapsedRef.current
+        : Date.now() - activeStartedAtRef.current,
+    [],
+  );
+
   useEffect(() => {
     if (status !== "running") return;
 
@@ -315,7 +326,10 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
       }
 
       if (startedAtRef.current === null) return;
-      const elapsed = Math.min(Date.now() - startedAtRef.current, durationRef.current);
+      const elapsed =
+        mode === "no-target"
+          ? Date.now() - startedAtRef.current
+          : Math.min(Date.now() - startedAtRef.current, durationRef.current);
       setElapsedMs(elapsed);
       elapsedRef.current = elapsed;
       if (activeStartedAtRef.current !== null) {
@@ -323,7 +337,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
         setActiveElapsedMs(activeElapsed);
         activeElapsedRef.current = activeElapsed;
       }
-      if (elapsed >= durationRef.current) {
+      if (mode === "counter" && elapsed >= durationRef.current) {
         startedAtRef.current = null;
         activeStartedAtRef.current = null;
         setStatus("finished");
@@ -344,7 +358,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
     setStartedAtMs(null);
     setEndedAtMs(null);
 
-    if (modeRef.current === "counter") {
+    if (modeRef.current !== "countdown") {
       durationRef.current = clamped;
       setDurationMs(clamped);
       elapsedRef.current = 0;
@@ -381,6 +395,7 @@ export function useTimer(initialDurationMs = 5 * 60 * 1000) {
     adjust,
     updateGoal,
     load,
+    getCurrentActiveElapsedMs,
   };
 }
 

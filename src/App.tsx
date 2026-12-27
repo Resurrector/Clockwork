@@ -11,6 +11,7 @@ import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { useTimer } from "./hooks/useCountdown";
 import { formatDuration, formatHistoryDuration } from "./lib/time";
 import { playCompletionAlarm } from "./lib/alarm";
+import { GlassCard } from "./components/GlassCard";
 import { WheelPicker } from "./components/WheelPicker";
 import { PresetManager } from "./components/PresetManager";
 import { AppNavigation } from "./components/AppNavigation";
@@ -87,6 +88,7 @@ function App() {
 
   const minimizeWindow = () => appWindow.minimize();
   const maximizeWindow = () => appWindow.toggleMaximize();
+  const finalizeSessionRef = useRef<(() => void) | null>(null);
   const closeWindow = () => appWindow.close();
 
   useEffect(
@@ -163,6 +165,7 @@ function App() {
     updateGoal,
     load,
     setMode,
+    getCurrentActiveElapsedMs,
   } = useTimer();
 
   const [activeView, setActiveView] = useState<AppView>("timer");
@@ -198,7 +201,7 @@ function App() {
     taskId: string;
     taskName: string;
     mode: TimerMode;
-    goalMs: number;
+    goalMs?: number;
     adjustmentTotalMs: number;
   } | null>(null);
 
@@ -214,7 +217,11 @@ function App() {
   useEffect(() => {
     const session = sessionRef.current;
     const startedAt = startedAtMs;
-    if (session && startedAt !== null && activeElapsedMs > 1000) {
+    if (
+      session &&
+      startedAt !== null &&
+      activeElapsedMs > (session.mode === "no-target" ? 0 : 1000)
+    ) {
       const endedAt =
         status === "finished" ? (endedAtMs ?? Date.now()) : Date.now();
       const totalMs = Math.max(0, endedAt - startedAt);
@@ -226,7 +233,9 @@ function App() {
         {
           id: session.id,
           totalMs,
-          goalMs: session.goalMs,
+          ...(session.mode === "no-target"
+            ? { goalLabel: "free session" }
+            : { goalMs: session.goalMs }),
           activeMs: Math.max(0, activeElapsedMs),
           compensatedMs:
             session.mode === "countdown"
@@ -236,7 +245,8 @@ function App() {
             session.mode === "countdown"
               ? Math.max(0, session.adjustmentTotalMs)
               : Math.max(0, -session.adjustmentTotalMs),
-          focusedMs: session.goalMs,
+          focusedMs:
+            session.mode === "no-target" ? activeElapsedMs : session.goalMs,
           startedAt: new Date(startedAt).toISOString(),
           endedAt: new Date(endedAt).toISOString(),
           isLive: status !== "finished",
@@ -456,7 +466,7 @@ function App() {
 
   const handleAdjust = (direction: 1 | -1) => {
     const deltaMs = direction * adjustmentMs;
-    if (mode === "counter" && status === "idle") {
+    if (mode !== "countdown" && status === "idle") {
       load(Math.min(Math.max(0, durationMs + deltaMs), 24 * 60 * 60 * 1000));
       return;
     }
@@ -475,7 +485,7 @@ function App() {
         taskId: selectedTaskId,
         taskName: task?.name ?? "Unassigned",
         mode,
-        goalMs: durationMs,
+        ...(mode === "no-target" ? {} : { goalMs: durationMs }),
         adjustmentTotalMs: 0,
       };
       start();
@@ -485,7 +495,14 @@ function App() {
 
   const finalizeSession = () => {
     const session = sessionRef.current;
-    if (!session || startedAtMs === null || activeElapsedMs <= 1000) return;
+    const currentActiveElapsedMs = getCurrentActiveElapsedMs();
+    if (
+      !session ||
+      startedAtMs === null ||
+      currentActiveElapsedMs <= (session.mode === "no-target" ? 0 : 1000)
+    ) {
+      return;
+    }
     const endedAt = Date.now();
     const totalMs = Math.max(0, endedAt - startedAtMs);
     const record = createSession(
@@ -496,8 +513,10 @@ function App() {
       {
         id: session.id,
         totalMs,
-        goalMs: session.goalMs,
-        activeMs: activeElapsedMs,
+        ...(session.mode === "no-target"
+          ? { goalLabel: "free session" }
+          : { goalMs: session.goalMs }),
+        activeMs: currentActiveElapsedMs,
         compensatedMs:
           session.mode === "countdown"
             ? Math.max(0, session.adjustmentTotalMs)
@@ -506,23 +525,39 @@ function App() {
           session.mode === "countdown"
             ? Math.max(0, session.adjustmentTotalMs)
             : Math.max(0, -session.adjustmentTotalMs),
-        focusedMs: session.goalMs,
+        focusedMs:
+          session.mode === "no-target" ? currentActiveElapsedMs : session.goalMs,
         startedAt: new Date(startedAtMs).toISOString(),
         endedAt: new Date(endedAt).toISOString(),
         isLive: false,
       },
     );
-    setHistory((previous) => {
-      const existingIndex = previous.findIndex(
-        (entry) => entry.id === session.id,
-      );
-      if (existingIndex === -1) return [record, ...previous];
-      const next = [...previous];
-      next[existingIndex] = record;
-      return next;
-    });
+    const updatedHistory = history.some((entry) => entry.id === session.id)
+      ? history.map((entry) => (entry.id === session.id ? record : entry))
+      : [record, ...history];
+    saveHistory(updatedHistory);
+    setHistory(updatedHistory);
     sessionRef.current = null;
   };
+  finalizeSessionRef.current = finalizeSession;
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let mounted = true;
+    void appWindow
+      .onCloseRequested(() => finalizeSessionRef.current?.())
+      .then((cleanup) => {
+        if (mounted) unlisten = cleanup;
+        else cleanup();
+      })
+      .catch((error) => {
+        console.error("Unable to finalize the active session on close.", error);
+      });
+    return () => {
+      mounted = false;
+      unlisten?.();
+    };
+  }, []);
 
   const primaryLabel =
     status === "running" ? "Pause" : status === "paused" ? "Resume" : "Start";
@@ -534,6 +569,7 @@ function App() {
     reset();
   };
   const openGoalPanel = () => {
+    if (mode === "no-target") return;
     setGoalHours(Math.floor(durationMs / 3_600_000));
     setGoalMinutes(Math.floor((durationMs % 3_600_000) / 60_000));
     setGoalSeconds(Math.floor((durationMs % 60_000) / 1000));
@@ -563,13 +599,16 @@ function App() {
       ? durationMs > 0
         ? Math.min(1, Math.max(0, 1 - remainingMs / durationMs))
         : 0
-      : durationMs > 0
-        ? Math.min(1, Math.max(0, 1 - elapsedMs / durationMs))
-        : 1;
+      : mode === "no-target"
+        ? 0
+        : durationMs > 0
+          ? Math.min(1, Math.max(0, 1 - elapsedMs / durationMs))
+          : 1;
 
   const handleModeChange = (nextMode: TimerMode) => {
     if (status === "running") return;
     setMode(nextMode);
+    if (nextMode === "no-target") setIsGoalPanelOpen(false);
   };
 
   const alarmPlayedAtRef = useRef(0);
@@ -742,7 +781,7 @@ function App() {
                 </div>
               </header>
 
-              <div className="timer-stage glass-card">
+              <GlassCard as="div" className="timer-stage">
                 <div className="timer-display-wrap">
                   <div
                     className={
@@ -752,19 +791,26 @@ function App() {
                           ? "timer-display finished"
                           : "timer-display"
                     }
-                    onClick={openGoalPanel}
+                    onClick={mode === "no-target" ? undefined : openGoalPanel}
                     onKeyDown={(event) => {
+                      if (mode === "no-target") return;
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
                         openGoalPanel();
                       }
                     }}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Set time goal"
+                    role={mode === "no-target" ? undefined : "button"}
+                    tabIndex={mode === "no-target" ? undefined : 0}
+                    aria-label={
+                      mode === "no-target" ? undefined : "Set time goal"
+                    }
                   >
                     <svg
-                      className="timer-ring"
+                      className={
+                        mode === "no-target"
+                          ? "timer-ring timer-ring-hidden"
+                          : "timer-ring"
+                      }
                       viewBox="0 0 180 180"
                       aria-hidden="true"
                     >
@@ -783,12 +829,12 @@ function App() {
                         strokeDashoffset={RING_CIRCUMFERENCE * ringProgress}
                       />
                     </svg>
-                    <span className="timer-time">
-                      {formatDuration(displayMs)}
-                    </span>
-                    <span className="timer-goal">
-                      Goal {formatDuration(goalMs)}
-                    </span>
+                    <span className="timer-time">{formatDuration(displayMs)}</span>
+                    {mode !== "no-target" && (
+                      <span className="timer-goal">
+                        Goal {formatDuration(goalMs)}
+                      </span>
+                    )}
                   </div>
 
                   {isGoalPanelOpen && (
@@ -796,8 +842,9 @@ function App() {
                       className="goal-panel-backdrop"
                       onClick={() => setIsGoalPanelOpen(false)}
                     >
-                      <section
-                        className="goal-panel glass-card"
+                      <GlassCard
+                        as="section"
+                        className="goal-panel"
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="goal-panel-title"
@@ -841,12 +888,12 @@ function App() {
                             Apply goal
                           </button>
                         </div>
-                      </section>
+                      </GlassCard>
                     </div>
                   )}
 
                   <div className="timer-metadata">
-                    <div className="timer-metadata-mode">
+                    <div className="metadata-item timer-metadata-mode">
                       <span className="field-label">Mode</span>
                       <div
                         className="mode-toggle"
@@ -869,6 +916,19 @@ function App() {
                         <button
                           type="button"
                           className={
+                            mode === "no-target"
+                              ? "mode-toggle-btn active"
+                              : "mode-toggle-btn"
+                          }
+                          onClick={() => handleModeChange("no-target")}
+                          aria-pressed={mode === "no-target"}
+                          disabled={status === "running"}
+                        >
+                          No Target
+                        </button>
+                        <button
+                          type="button"
+                          className={
                             mode === "counter"
                               ? "mode-toggle-btn active"
                               : "mode-toggle-btn"
@@ -882,15 +942,14 @@ function App() {
                       </div>
                     </div>
                     {showTaskSelector && (
-                      <div className="timer-metadata-task">
-                        <TaskSelector
-                          tasks={tasks}
-                          selectedTaskId={selectedTaskId}
-                          onSelectTask={handleSelectTask}
-                        />
-                      </div>
+                      <TaskSelector
+                        tasks={tasks}
+                        selectedTaskId={selectedTaskId}
+                        onSelectTask={handleSelectTask}
+                        className="metadata-item timer-metadata-task"
+                      />
                     )}
-                    <div className="meta-row">
+                    <div className="metadata-item timer-metadata-active">
                       <span className="meta-label">Active time</span>
                       <span className="meta-value">
                         {formatDuration(activeElapsedMs)}
@@ -918,9 +977,9 @@ function App() {
                     {primaryLabel}
                   </button>
                 </div>
-              </div>
+              </GlassCard>
 
-              <section className="glass-card controls-card">
+              <GlassCard as="section" className="controls-card">
                 <div className="adjust-row">
                   <div
                     className="segment"
@@ -985,7 +1044,7 @@ function App() {
                     onSecondsChange={setCustomSeconds}
                   />
                 )}
-              </section>
+              </GlassCard>
 
               <PresetManager onLoad={load} />
             </div>
@@ -1044,7 +1103,7 @@ function App() {
                             } as CSSProperties
                           }
                         />
-                        <div className="task-statistics-main">
+                        <div className="task-statistics-cell task-statistics-main">
                           <strong>{statistic.task.name}</strong>
                           <span>
                             {formatHistoryDuration(statistic.focusedMs)} focused
@@ -1052,7 +1111,7 @@ function App() {
                             {statistic.sessions === 1 ? "" : "s"}
                           </span>
                         </div>
-                        <div className="task-statistics-goal">
+                        <div className="task-statistics-cell task-statistics-goal">
                           <span>
                             {statistic.task.goal
                               ? `${formatHistoryDuration(statistic.task.goal.amountMs)} / ${statistic.task.goal.duration === "custom" ? `${statistic.task.goal.customDays} days` : statistic.task.goal.duration}`
@@ -1068,10 +1127,10 @@ function App() {
                 )}
               </section>
 
-              <section className="glass-card history-panel">
+              <GlassCard as="section" className="history-panel">
                 <button
                   type="button"
-                  className="history-panel-header history-panel-toggle"
+                  className="card-header history-panel-header history-panel-toggle"
                   onClick={() => setIsHistoryOpen((open) => !open)}
                   aria-expanded={isHistoryOpen}
                 >
@@ -1281,13 +1340,16 @@ function App() {
                                       Mode:{" "}
                                       {entry.mode === "countdown"
                                         ? "Countdown"
-                                        : "Counter"}
+                                        : entry.mode === "no-target"
+                                          ? "No Target"
+                                          : "Counter"}
                                     </span>
                                     <span>
                                       Goal:{" "}
-                                      {formatHistoryDuration(
-                                        entry.goalMs ?? entry.durationMs,
-                                      )}
+                                      {entry.goalLabel ??
+                                        formatHistoryDuration(
+                                          entry.goalMs ?? entry.durationMs,
+                                        )}
                                     </span>
                                     <span>
                                       Total:{" "}
@@ -1338,7 +1400,7 @@ function App() {
                     )}
                   </div>
                 )}
-              </section>
+              </GlassCard>
             </div>
           )}
         </div>
